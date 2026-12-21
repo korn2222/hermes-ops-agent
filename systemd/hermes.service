@@ -1,0 +1,20 @@
+# /etc/systemd/system/hermes.service
+# Runs the Hermes Agent Discord gateway as its own unprivileged user.
+[Unit]
+Description=Hermes Discord gateway
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=hermes
+Group=hermes
+WorkingDirectory=/home/hermes
+Environment=HOME=/home/hermes
+Environment=PATH=/home/hermes/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/hermes/.local/bin/hermes gateway run
+Restart=always
+RestartSec=5
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

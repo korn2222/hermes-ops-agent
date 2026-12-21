@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# CrowdSec alert summary: numbers only, no text written by attackers. Usage: crowdsec-summary [1|7]
+import collections, json, re, subprocess, sys
+days = sys.argv[1] if len(sys.argv) > 1 else "7"
+if days not in ("1", "7"):
+    sys.exit("Usage: crowdsec-summary [1|7]")
+# Your own domains. Anything else in the alert is counted as "other/unknown", never printed.
+ALLOW = re.compile(r"(?:app|n8n|dokploy|uptime|www)\.example\.com|example\.com")
+SERIOUS = re.compile(r"cve|sqli|xss|rce|-bf|bruteforce")
+r = subprocess.run(["cscli", "alerts", "list", "--since", f"{int(days)*24}h", "-l", "0", "-o", "json"], capture_output=True, text=True, timeout=120)
+alerts = json.loads(r.stdout or "[]") or []
+types, domains, countries, ips = collections.Counter(), collections.Counter(), collections.Counter(), set()
+serious = with200 = 0
+for a in alerts:
+    sc = re.sub(r"[^a-z0-9/_.-]", "", str(a.get("scenario", "?")).lower()).replace("crowdsecurity/", "")
+    types[sc] += 1
+    src = a.get("source") or {}
+    ip = re.sub(r"[^0-9a-fA-F.:]", "", str(src.get("ip") or src.get("value") or ""))
+    if ip:
+        ips.add(ip)
+    cn = str(src.get("cn") or "")
+    countries[cn if re.fullmatch(r"[A-Z]{2}", cn) else "??"] += 1
+    meta = {m.get("key"): str(m.get("value", "")) for m in (a.get("meta") or [])}
+    # "domena" (Polish for "domain") is the meta field name used in this server's CrowdSec setup.
+    for d in sorted({m.group(0) for m in ALLOW.finditer(meta.get("domena", "").lower())}) or ["other/unknown"]:
+        domains[d] += 1
+    if SERIOUS.search(sc) and not sc.startswith("ssh"):
+        serious += 1
+    if "200" in re.findall(r"\d{3}", meta.get("status", "")):
+        with200 += 1
+top = lambda c: ", ".join(f"{k} {v}" for k, v in c.most_common(5)) or "-"
+print(f"Period: {days} d | alerts: {len(alerts)} | unique IPs: {len(ips)} | serious: {serious} | with status 200: {with200}")
+print(f"Types: {top(types)}")
+print(f"Domains: {top(domains)}")
+print(f"Countries: {top(countries)}")

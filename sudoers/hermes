@@ -1,0 +1,26 @@
+# sudo rules for the agent user `hermes`.
+# On the server these are eight files in /etc/sudoers.d/ (one per group below), mode 0440, owner root.
+# `hermes` is NOT in the docker group and cannot open /var/run/docker.sock directly.
+# Everything it may run as root is listed here; anything else is refused by sudo.
+
+# Docker, read only
+hermes ALL=(root) NOPASSWD: /usr/bin/docker ps, /usr/bin/docker ps *, /usr/bin/docker logs *, /usr/bin/docker service ls, /usr/bin/docker service ps *, /usr/bin/docker service logs *, /usr/bin/docker stats --no-stream
+
+# Host status, read only
+hermes ALL=(root) NOPASSWD: /usr/bin/docker system df, /usr/bin/docker system df -v, /usr/bin/docker images, /usr/bin/docker volume ls, /usr/bin/docker network ls, /usr/bin/docker node ls, /usr/sbin/ufw status, /usr/sbin/ufw status verbose, /usr/bin/fail2ban-client status, /usr/bin/fail2ban-client status sshd, /usr/bin/ss -tlnp, /usr/bin/ss -tulnp
+
+# Attack summary (numbers only), last 1 or 7 days
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/crowdsec-summary 1, /usr/local/sbin/crowdsec-summary 7
+
+# Nightly backup status, no arguments allowed
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/backup-status ""
+
+# Staging database, SELECT only, read-only database role
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/db-query-staging *
+
+# Repair actions. The agent runs them only after the operator replies TAK (yes) in Discord.
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/ops-restart *, /usr/local/sbin/ops-clean-cache
+
+# SSH alerts: block an IP / remember a known IP, only after the operator's answer in the alert thread
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/ssh-block
+hermes ALL=(root) NOPASSWD: /usr/local/sbin/ssh-known-bot

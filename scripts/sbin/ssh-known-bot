@@ -1,0 +1,12 @@
+#!/bin/sh
+# hermes-ops: remember an IP after the operator confirms "it's me" in the SSH alert thread.
+# Usage: sudo /usr/local/sbin/ssh-known-bot <IP>   (full address only, only an IP with a successful login in 24 h, max 3 per day)
+IP="$1"
+[ $# -eq 1 ] || { echo "ERROR: give exactly one IP."; exit 1; }
+printf '%s\n' "$IP" | grep -Eq '^(([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-fA-F:]{3,39})$' || { echo "ERROR: not a full IP address."; exit 1; }
+/usr/local/sbin/ssh-known is "$IP" && { echo "OK: $IP is already on the known list."; exit 0; }
+journalctl -u ssh --since "-24h" --no-pager 2>/dev/null | grep -F "Accepted publickey for " | grep -qF " from $IP port " \
+  || { echo "DENIED: no successful SSH login from $IP in the last 24 h."; exit 1; }
+N=$(grep -c "# $(date +%F) hermes-ops" /etc/ssh-known-ip 2>/dev/null)
+[ "${N:-0}" -lt 3 ] || { echo "DENIED: limit of 3 addresses per day. Operator: sudo ssh-known add $IP"; exit 1; }
+/usr/local/sbin/ssh-known add "$IP" hermes-ops confirmed in thread

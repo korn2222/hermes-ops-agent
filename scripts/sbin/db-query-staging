@@ -1,0 +1,10 @@
+#!/bin/bash
+# db-query-staging: read-only access to the staging database (role hermes_ro). Usage: db-query-staging "SELECT ..."
+set -euo pipefail
+STAGING_POSTGRES_CONTAINER="your-staging-postgres-container"
+STAGING_DB="your_staging_db"
+q="${1:-}"
+[ -n "$q" ] || { echo "Give a query" >&2; exit 2; }
+case "$q" in *\\*) echo "Backslash not allowed" >&2; exit 2;; esac
+[[ "${q,,}" =~ ^[[:space:]]*(select|with|explain)[[:space:]] ]] || { echo "Only SELECT/WITH/EXPLAIN" >&2; exit 2; }
+printf '%s\n' "$q" | docker exec -i "$STAGING_POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U hermes_ro -d "$STAGING_DB" -P pager=off | head -n 200

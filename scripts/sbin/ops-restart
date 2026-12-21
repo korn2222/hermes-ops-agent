@@ -1,0 +1,12 @@
+#!/bin/bash
+# ops-restart: restart one client service (hermes-ops). Usage: ops-restart <name>
+# Installed in /usr/local/sbin, owner root. The agent calls it through sudo, only after the operator's TAK.
+set -euo pipefail
+n="${1:-}"
+[[ "$n" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Bad name" >&2; exit 2; }
+if [[ "$n" =~ ^dokploy|postgres|mysql|mariadb|redis|mongo|traefik ]]; then echo "Blocked: $n (system/database)" >&2; exit 3; fi
+if docker service inspect "$n" >/dev/null 2>&1; then
+  logger -t ops-restart "service $n by ${SUDO_USER:-?}"; exec docker service update --force --detach=false "$n"
+elif [ -n "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$n" 2>/dev/null)" ]; then
+  logger -t ops-restart "container $n by ${SUDO_USER:-?}"; exec docker restart "$n"
+else echo "No such service/container: $n" >&2; exit 4; fi

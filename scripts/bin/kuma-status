@@ -1,0 +1,7 @@
+#!/bin/bash
+# kuma-status: Uptime Kuma monitor state (read only, hermes-ops).
+# Prints only monitor status, response time and days until the TLS certificate expires.
+set -euo pipefail
+KUMA_METRICS_URL="https://uptime.example.com/metrics"
+key=$(grep -m1 '^KUMA_API_KEY=' "$HOME/.hermes/.env" | cut -d= -f2-)
+curl -sS --fail --max-time 20 -K <(printf 'user = ":%s"\n' "$key") "$KUMA_METRICS_URL" | grep -E '^monitor_(status|response_time|cert_days_remaining)'

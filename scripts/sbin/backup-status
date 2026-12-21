@@ -1,0 +1,14 @@
+#!/bin/sh
+# State of the nightly Dokploy backups for the hermes-ops report (no paths, no secrets).
+# Usage: sudo /usr/local/sbin/backup-status
+# Each entry is <Dokploy backup log directory>:<name shown in the report>.
+L=/etc/dokploy/logs; D=$(date -u +%F); OK=0; MISSING=""
+for p in backup-job-dir-1:app-database backup-job-dir-2:Dokploy backup-job-dir-3:n8n-postgres; do
+  dir=${p%%:*}; name=${p#*:}
+  set -- "$L/$dir/"*"$D"*
+  if [ ! -e "$1" ]; then MISSING="$MISSING $name(no log)"
+  elif grep -qE "uploaded to S3 successfully|Uploaded backup to S3" "$@" 2>/dev/null; then OK=$((OK+1))
+  else MISSING="$MISSING $name(error)"; fi
+done
+if [ "$OK" -eq 3 ]; then echo "Backups $D: 3/3 OK"; else echo "Backups $D: $OK/3 PROBLEM:$MISSING"; fi
+echo "n8n (volume): no log on disk, check in R2"

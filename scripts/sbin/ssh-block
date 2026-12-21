@@ -1,0 +1,24 @@
+#!/bin/sh
+# hermes-ops after "Not me": drops SSH sessions from an IP and blocks it in ufw (also traffic routed to containers).
+# Usage: sudo /usr/local/sbin/ssh-block <IP> [--test]   (--test = checks only, no changes)
+# Guard rails: full IP only, never the server or a private range, never a known IP,
+# only an IP that really logged in over SSH in the last 24 h, at most 5 blocks per day.
+SERVER_PUBLIC_IP="YOUR_SERVER_PUBLIC_IP"
+IP="$1"; TEST="$2"
+printf '%s\n' "$IP" | grep -Eq '^(([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-fA-F:]{3,39})$' || { echo "ERROR: not a full IP address."; exit 1; }
+[ "$IP" = "$SERVER_PUBLIC_IP" ] && { echo "DENIED: server or private address."; exit 1; }
+case "$IP" in
+  127.*|10.*|192.168.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|::1|0.*) echo "DENIED: server or private address."; exit 1 ;;
+esac
+/usr/local/sbin/ssh-known is "$IP" && { echo "DENIED: $IP is on the known IP list (yours). First: sudo ssh-known remove $IP"; exit 1; }
+journalctl -u ssh --since "-24h" --no-pager 2>/dev/null | grep -F "Accepted publickey for " | grep -qF " from $IP port " \
+  || { echo "DENIED: no successful SSH login from $IP in the last 24 h."; exit 1; }
+N=$(journalctl -t ssh-block --since "-24h" --no-pager 2>/dev/null | grep -c "blocked")
+[ "${N:-0}" -lt 5 ] || { echo "DENIED: limit of 5 blocks per day. Manually: sudo ssh-panic $IP"; exit 1; }
+if [ "$TEST" = "--test" ]; then echo "TEST OK: would block $IP and drop its connections."; exit 0; fi
+ufw insert 1 deny from "$IP" >/dev/null 2>&1
+ufw route insert 1 deny from "$IP" to any >/dev/null 2>&1
+ss -K dst "$IP" >/dev/null 2>&1
+logger -t ssh-block "blocked $IP by ${SUDO_USER:-root}"
+echo "DONE: $IP blocked in ufw and disconnected."
+echo "Undo: sudo ufw delete deny from $IP && sudo ufw route delete deny from $IP to any"

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Read only: who is logged in over SSH and with which key. Usage: ssh-who [IP]
+# Replace KEY1_PFX/KEY2_PFX/KEY3_PFX with the first 8 characters of your own key fingerprints (SHA256).
+echo "== Logged in now:"; who
+echo "== Successful SSH logins (24 h):"
+journalctl -u ssh --since "-24h" --no-pager 2>/dev/null | grep "Accepted publickey" | tail -15 \
+ | sed -e 's/.*Accepted publickey for \([^ ]*\) from \([^ ]*\) port [0-9]* ssh2: [A-Z0-9-]* SHA256:\(.\{8\}\).*/\1 from \2 key \3.../' \
+ | sed -e 's/KEY1_PFX.../KEY1_PFX (laptop)/' -e 's/KEY2_PFX.../KEY2_PFX (phone)/' -e 's/KEY3_PFX.../KEY3_PFX (emergency)/'
+if [ -n "$1" ]; then
+  echo "== Connections from $1 now:"; ss -tn state established "( sport = :22 )" 2>/dev/null | grep -F " $1:" || echo "none"
+fi
+echo "== A key other than laptop/phone/emergency = someone added their own (see your SSH incident runbook)"

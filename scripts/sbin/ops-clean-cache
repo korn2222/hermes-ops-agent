@@ -1,0 +1,6 @@
+#!/bin/bash
+# ops-clean-cache: Docker build cache only (hermes-ops). Runs after the operator's TAK.
+set -euo pipefail
+logger -t ops-clean-cache "by ${SUDO_USER:-?}"
+docker builder prune -f
+docker system df

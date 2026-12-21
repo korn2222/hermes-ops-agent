@@ -1,0 +1,11 @@
+#!/bin/bash
+# n8n-get: GET-only access to the n8n API (for Hermes). Usage: n8n-get /executions/123?includeData=true
+# Runs as the hermes user (no sudo). The agent is told to use this instead of its own curl or scripts.
+set -euo pipefail
+p="${1:-}"
+[[ "$p" =~ ^/[A-Za-z0-9/_.?=\&%-]*$ ]] || { echo "Bad path: only /resource?param=value" >&2; exit 2; }
+ENV="$HOME/.hermes/.env"
+url=$(grep -m1 '^N8N_API_URL=' "$ENV" | cut -d= -f2-)
+key=$(grep -m1 '^N8N_API_KEY=' "$ENV" | cut -d= -f2-)
+# The header is passed through a file descriptor, so the value never shows up in the process list.
+exec curl -sS --fail-with-body --max-time 30 -H @<(printf 'X-N8N-API-KEY: %s\n' "$key") -H 'Accept: application/json' "${url%/}/api/v1$p"

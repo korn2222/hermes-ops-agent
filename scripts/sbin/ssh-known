@@ -1,0 +1,37 @@
+#!/bin/sh
+# Known IPs for SSH login alerts (logins from these do not go to Discord).
+# sudo ssh-known list | add <IP or prefix.> [note] | remove <entry>;  ssh-known is <IP> (exit 0 = known)
+F=/etc/ssh-known-ip
+known() {
+  [ -r "$F" ] || return 1
+  while read -r p _; do
+    case "$p" in
+      ''|\#*) continue ;;
+      *.|*:) case "$1" in "$p"*) return 0 ;; esac ;;
+      *) [ "$1" = "$p" ] && return 0 ;;
+    esac
+  done < "$F"
+  return 1
+}
+[ "$1" = is ] && { known "$2"; exit $?; }
+[ "$(id -u)" = 0 ] || { echo "Use: sudo ssh-known ..."; exit 1; }
+[ -e "$F" ] || install -m 640 -o root -g sudo /dev/null "$F"
+case "$1" in
+  add)
+    W="$2"; [ -n "$W" ] || { echo "Give an IP."; exit 1; }
+    shift 2; NOTE=$(printf '%s' "$*" | tr -cd 'A-Za-z0-9 .,_-' | cut -c1-40)
+    printf '%s\n' "$W" | grep -Eq '^(([0-9]{1,3}\.){3}[0-9]{1,3}|([0-9]{1,3}\.){2,3}|[0-9a-fA-F:]{3,})$' || { echo "Bad format. Use a full IP, or a prefix ending with a dot for a whole network."; exit 1; }
+    known "$W" && { echo "Already known: $W"; exit 0; }
+    printf '%s  # %s %s\n' "$W" "$(date +%F)" "$NOTE" >> "$F"
+    logger -t ssh-known "added $W ($NOTE) by ${SUDO_USER:-root}"
+    # Discord webhook URL is stored in a root-only file, never in the script.
+    U=$(cat /etc/ssh-login-notify.webhook 2>/dev/null)
+    [ -n "$U" ] && curl -s -m 5 -H 'Content-Type: application/json' -d "{\"content\":\"📝 SSH: **${SUDO_USER:-root}** added \`$W\` to known IPs on $(hostname) — $(date -u '+%H:%M UTC'). Logins from here will not be reported.\\n**Not you?** \`sudo ssh-known remove $W\` + \`sudo ssh-panic\`\"}" "$U" >/dev/null 2>&1
+    echo "Saved: $W" ;;
+  remove)
+    [ -n "$2" ] || { echo "Give an entry."; exit 1; }
+    cp -p "$F" "$F.bak"; awk -v w="$2" '$1 != w' "$F.bak" > "$F"
+    logger -t ssh-known "removed $2 by ${SUDO_USER:-root}"
+    echo "Removed: $2 (backup: $F.bak)" ;;
+  *) cat "$F" ;;
+esac
